@@ -112,10 +112,24 @@ export function deriveAuthTrustedOrigins(config: Config, opts?: { listenPort?: n
   return Array.from(trustedOrigins);
 }
 
+/**
+ * Resolve the Better Auth signing secret from the environment.
+ *
+ * Mirrors the agent JWT resolution in agent-auth-jwt.ts: the value is trimmed
+ * and an empty/whitespace string is treated as unset, so a blank
+ * BETTER_AUTH_SECRET falls back to PAPERCLIP_AGENT_JWT_SECRET instead of
+ * shadowing it. Using `||` (not `??`) is deliberate — a blank string is not
+ * nullish, so `??` would keep it and crash startup at the guard below even when
+ * PAPERCLIP_AGENT_JWT_SECRET is set.
+ */
+export function resolveBetterAuthSecret(env: NodeJS.ProcessEnv = process.env): string | undefined {
+  return env.BETTER_AUTH_SECRET?.trim() || env.PAPERCLIP_AGENT_JWT_SECRET?.trim() || undefined;
+}
+
 export function createBetterAuthInstance(db: Db, config: Config, trustedOrigins: string[]): BetterAuthInstance {
   const baseUrl = config.authBaseUrlMode === "explicit" ? config.authPublicBaseUrl : undefined;
   const publicUrl = process.env.PAPERCLIP_PUBLIC_URL?.trim() || baseUrl;
-  const secret = process.env.BETTER_AUTH_SECRET ?? process.env.PAPERCLIP_AGENT_JWT_SECRET;
+  const secret = resolveBetterAuthSecret();
   if (!secret) {
     throw new Error(
       "BETTER_AUTH_SECRET (or PAPERCLIP_AGENT_JWT_SECRET) must be set. " +

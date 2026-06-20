@@ -5,6 +5,7 @@ import {
   buildBetterAuthAdvancedOptions,
   deriveAuthCookiePrefix,
   deriveAuthTrustedOrigins,
+  resolveBetterAuthSecret,
   shouldDisableSecureAuthCookies,
 } from "../auth/better-auth.js";
 
@@ -182,5 +183,45 @@ describe("Better Auth cookie scoping", () => {
     ]));
     expect(trustedOrigins).not.toContain("https://board.example.test:3100");
     expect(trustedOrigins).not.toContain("http://board.example.test:3100");
+  });
+});
+
+describe("resolveBetterAuthSecret", () => {
+  it("returns undefined when neither secret is set", () => {
+    expect(resolveBetterAuthSecret({} as NodeJS.ProcessEnv)).toBeUndefined();
+  });
+
+  it("returns the trimmed BETTER_AUTH_SECRET when set", () => {
+    expect(resolveBetterAuthSecret({ BETTER_AUTH_SECRET: "  top-secret  " } as NodeJS.ProcessEnv)).toBe("top-secret");
+  });
+
+  it("prefers BETTER_AUTH_SECRET over PAPERCLIP_AGENT_JWT_SECRET", () => {
+    expect(resolveBetterAuthSecret({
+      BETTER_AUTH_SECRET: "primary",
+      PAPERCLIP_AGENT_JWT_SECRET: "fallback",
+    } as NodeJS.ProcessEnv)).toBe("primary");
+  });
+
+  // Regression: an empty BETTER_AUTH_SECRET previously shadowed the fallback via
+  // `??` and crashed startup even though PAPERCLIP_AGENT_JWT_SECRET was set.
+  it("falls back to PAPERCLIP_AGENT_JWT_SECRET when BETTER_AUTH_SECRET is empty", () => {
+    expect(resolveBetterAuthSecret({
+      BETTER_AUTH_SECRET: "",
+      PAPERCLIP_AGENT_JWT_SECRET: "fallback",
+    } as NodeJS.ProcessEnv)).toBe("fallback");
+  });
+
+  it("treats a whitespace-only BETTER_AUTH_SECRET as unset and falls back", () => {
+    expect(resolveBetterAuthSecret({
+      BETTER_AUTH_SECRET: "   ",
+      PAPERCLIP_AGENT_JWT_SECRET: "fallback",
+    } as NodeJS.ProcessEnv)).toBe("fallback");
+  });
+
+  it("returns undefined when both secrets are blank", () => {
+    expect(resolveBetterAuthSecret({
+      BETTER_AUTH_SECRET: "  ",
+      PAPERCLIP_AGENT_JWT_SECRET: "",
+    } as NodeJS.ProcessEnv)).toBeUndefined();
   });
 });
